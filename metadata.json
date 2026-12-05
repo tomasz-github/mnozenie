@@ -1,0 +1,6 @@
+{
+  "name": "Tabliczka — Trener Mnożenia",
+  "description": "Interaktywna aplikacja na komputer i telefon do nauki tabliczki mnożenia i dzielenia z pomiarem czasu oraz inteligentnymi powtórkami.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
