@@ -5,22 +5,22 @@ export const LEVELS: LevelDefinition[] = [
     id: 1,
     shortTitle: 'Poziom 1',
     title: 'Tabliczka do 100',
-    subtitle: '2×2 do 9×9 (bez 1 i 10)',
-    description: 'Wszystkie 64 działania z zakresu 2–9. Szybkie zaliczasz od razu, wolniejsze wracają.',
+    subtitle: 'maks. 24 w rundzie (bez 1 i 10)',
+    description: 'Mnożenia z zakresu 2–9 losowane po maksymalnie 24 na rundę (naprzemiennie w kolejnych włączeniach). Działania rozwiązane w ≤ 7 s nie wracają.',
   },
   {
     id: 2,
     shortTitle: 'Poziom 2',
     title: 'Trudne i zapamiętane',
-    subtitle: 'Twoje trudne + 5×7, 6×7, 8×7…',
-    description: 'Zestaw 12 działań: najpierw mnożenia sprawiające Ci trudność w tym profilu, a reszta z klasycznych trudnych przykładów.',
+    subtitle: '4×8, 6×7, 6×9, 7×8, 7×9, 8×9 (oba warianty)',
+    description: 'Zestaw 12 działań: najpierw mnożenia sprawiające Ci trudność w tym profilu, a reszta z obu wariantów par 4×8, 6×7, 6×9, 7×8, 7×9 i 8×9.',
   },
   {
     id: 3,
     shortTitle: 'Poziom 3',
     title: 'Dzielenie',
-    subtitle: 'np. 36 / 6 = ___',
-    description: 'Odwrotność tabliczki mnożenia do 100 (bez dzielenia przez 1 i 10 oraz bez wyniku 1 i 10).',
+    subtitle: 'maks. 24 w rundzie, np. 36 / 6',
+    description: 'Dzielenie z zakresu 2–9 losowane po maksymalnie 24 na rundę (naprzemiennie w kolejnych włączeniach). Działania rozwiązane w ≤ 7 s nie wracają.',
   },
   {
     id: 4,
@@ -49,18 +49,18 @@ function buildLevel1Questions(): QuestionItem[] {
 }
 
 export const DEFAULT_HARD_PAIRS: Array<[number, number]> = [
-  [5, 7],
+  [4, 8],
+  [8, 4],
   [6, 7],
+  [7, 6],
+  [6, 9],
+  [9, 6],
+  [7, 8],
   [8, 7],
   [7, 9],
-  [6, 8],
-  [6, 9],
-  [8, 9],
-  [7, 7],
-  [8, 8],
-  [9, 9],
   [9, 7],
-  [8, 6],
+  [8, 9],
+  [9, 8],
 ];
 
 export function buildLevel2ForProfile(problemOps: Record<string, ProblemOpRecord>): QuestionItem[] {
@@ -163,6 +163,60 @@ export function getQuestionsForLevel(
     return buildLevel2ForProfile(problemOps);
   }
   return STATIC_LEVEL_QUESTIONS[levelId];
+}
+
+export const MAX_ROUND_SIZE = 24;
+
+function shuffleArray<T>(arr: T[]): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function getQuestionParity(q: QuestionItem): number {
+  if (q.operator === 'div') {
+    return (q.right + q.answer) % 2;
+  }
+  return (q.left + q.right) % 2;
+}
+
+/**
+ * Selects up to 24 unmastered questions for a round in Levels 1 & 3,
+ * alternating parity between even and odd launches/rounds.
+ * Operations already answered well (<=7s, status === 'mastered') are excluded.
+ */
+export function buildRoundQuestionIds(
+  levelId: LevelId,
+  questions: QuestionItem[],
+  progressMap: Record<string, { status: string }>,
+  parity: 0 | 1
+): string[] {
+  if (levelId !== 1 && levelId !== 3) {
+    return questions.map((q) => q.id);
+  }
+
+  const unmastered = questions.filter((q) => progressMap[q.id]?.status !== 'mastered');
+  if (unmastered.length <= MAX_ROUND_SIZE) {
+    return shuffleArray(unmastered).map((q) => q.id);
+  }
+
+  // Always include existing review items first so missed/slow questions get reinforced
+  const reviewItems = shuffleArray(unmastered.filter((q) => progressMap[q.id]?.status === 'review'));
+  const newItems = unmastered.filter((q) => progressMap[q.id]?.status !== 'review');
+
+  const preferredParity = shuffleArray(newItems.filter((q) => getQuestionParity(q) === parity));
+  const otherParity = shuffleArray(newItems.filter((q) => getQuestionParity(q) !== parity));
+
+  const picked: QuestionItem[] = [];
+  for (const item of [...reviewItems, ...preferredParity, ...otherParity]) {
+    if (picked.length >= MAX_ROUND_SIZE) break;
+    picked.push(item);
+  }
+
+  return picked.map((q) => q.id);
 }
 
 export function formatQuestion(question: QuestionItem): string {

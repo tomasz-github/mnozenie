@@ -115,7 +115,7 @@ export function RulesPanel() {
             <span>Profile A–Z i zapamiętywanie w ciasteczkach</span>
           </div>
           <p className="text-sm text-slate-600 max-w-3xl">
-            Każdy profil (od A do Z) zapisuje osobno w ciasteczkach przeglądarki ostatnie wyniki, postępy na wszystkich poziomach oraz listę mnożeń, które sprawiły trudność (błędy, przekroczony czas lub wolniejsze odpowiedzi). Trudne mnożenia automatycznie trafiają do <strong>Poziomu 2</strong> wybranego profilu. Przycisk <strong>Resetuj profil</strong> zeruje wszystkie dane i ciasteczka wybranego profilu, a <strong>Resetuj poziom</strong> czyści tylko bieżący poziom.
+            Każdy profil (od A do Z) zapisuje osobno w ciasteczkach przeglądarki ostatnie wyniki, postępy na wszystkich poziomach oraz listę mnożeń, które sprawiły trudność (błędy, przekroczony czas lub wolniejsze odpowiedzi). Trudne mnożenia automatycznie trafiają do <strong>Poziomu 2</strong> wybranego profilu. W poziomach 1 i 3 runda ma maksymalnie <strong>24 zadania</strong> (naprzemiennie inne liczby przy parzystych i nieparzystych włączeniach), a działania zaliczone w ≤ 7 s już nie wracają. Przycisk <strong>Resetuj profil</strong> zeruje wszystkie dane i ciasteczka wybranego profilu, a <strong>Resetuj poziom</strong> czyści tylko bieżący poziom.
           </p>
         </div>
       </div>

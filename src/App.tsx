@@ -227,6 +227,7 @@ export default function App() {
                 stats={engine.stats}
                 onTogglePause={engine.toggleManualPause}
                 onDismissFeedback={engine.dismissFeedback}
+                onStartNextRound={engine.startNextRound}
                 onResetLevel={() => engine.resetLevel(engine.activeLevel)}
                 onSelectLevel={engine.selectLevel}
               />
@@ -278,7 +279,7 @@ export default function App() {
                 isFeedbackShown={engine.feedback !== null}
                 isWrongFeedback={engine.feedback !== null && !engine.feedback.isCorrect}
                 isPaused={engine.isManualPause}
-                isCompleted={engine.stats.isCompleted}
+                isCompleted={engine.stats.isCompleted || engine.stats.isRoundCompleted}
                 onDigit={engine.pressDigit}
                 onBackspace={engine.pressBackspace}
                 onDismissFeedback={engine.dismissFeedback}
