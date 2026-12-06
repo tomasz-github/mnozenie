@@ -1,7 +1,7 @@
 import { AlertCircle, ArrowRight, CheckCircle2, Clock, Pause, Play, RotateCcw, Trophy, Volume2 } from 'lucide-react';
-import { formatQuestion, LEVELS, LevelTimeLimits, MAX_ROUND_SIZE } from '../data/levels';
+import { formatQuestion, LEVELS, LevelTimeLimits } from '../data/levels';
 import { TimeoutNotice } from '../hooks/useTrainerEngine';
-import { CardProgress, FeedbackState, LevelId, QuestionItem } from '../types/trainer';
+import { CardProgress, FeedbackState, LEVEL_IDS, LevelId, QuestionItem } from '../types/trainer';
 
 interface PracticeStageProps {
   levelId: LevelId;
@@ -18,17 +18,12 @@ interface PracticeStageProps {
     mastered: number;
     review: number;
     fresh: number;
-    roundTotal: number;
-    roundMastered: number;
-    roundReview: number;
     totalRepeatsPending: number;
     avgBestMs: number | null;
-    isRoundCompleted: boolean;
     isCompleted: boolean;
   };
   onTogglePause: () => void;
   onDismissFeedback: () => void;
-  onStartNextRound: () => void;
   onResetLevel: () => void;
   onSelectLevel: (levelId: LevelId) => void;
 }
@@ -50,7 +45,6 @@ export function PracticeStage({
   stats,
   onTogglePause,
   onDismissFeedback,
-  onStartNextRound,
   onResetLevel,
   onSelectLevel,
 }: PracticeStageProps) {
@@ -83,19 +77,22 @@ export function PracticeStage({
   const slowMarkerPercent = (timeLimits.slowMs / timeLimits.timeoutMs) * 100;
 
   if (stats.isCompleted) {
-    const nextLevel = levelId < 4 ? ((levelId + 1) as LevelId) : null;
+    const currentIndex = LEVEL_IDS.indexOf(levelId);
+    const nextLevelId = currentIndex >= 0 && currentIndex < LEVEL_IDS.length - 1 ? LEVEL_IDS[currentIndex + 1] : null;
+    const nextLevelDef = nextLevelId ? LEVELS.find((l) => l.id === nextLevelId) : null;
+
     return (
       <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 flex flex-col justify-between min-h-[260px] sm:min-h-[320px]">
         <div>
           <div className="flex items-center gap-2.5 text-emerald-700 font-semibold text-sm">
             <Trophy className="w-5 h-5" aria-hidden="true" />
-            <span>Cały poziom ukończony</span>
+            <span>Poziom ukończony</span>
           </div>
           <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 text-balance">
             Wszystkie {stats.total} działań zaliczone
           </h2>
           <p className="mt-2 text-sm sm:text-base text-slate-600 max-w-lg">
-            Opanowałeś cały {levelDef.shortTitle.toLowerCase()}: {levelDef.title}.
+            Opanowałeś {levelDef.shortTitle.toLowerCase()}: {levelDef.title}.
             {stats.avgBestMs !== null && (
               <> Średni najlepszy czas odpowiedzi to <span className="font-mono font-semibold tabular-nums text-slate-900">{formatSeconds(stats.avgBestMs)} s</span>.</>
             )}
@@ -103,13 +100,13 @@ export function PracticeStage({
         </div>
 
         <div className="mt-8 flex flex-wrap items-center gap-3">
-          {nextLevel && (
+          {nextLevelDef && (
             <button
               type="button"
-              onClick={() => onSelectLevel(nextLevel)}
+              onClick={() => onSelectLevel(nextLevelDef.id)}
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Przejdź do Poziomu {nextLevel}</span>
+              <span>Przejdź do: {nextLevelDef.shortTitle}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
@@ -126,80 +123,22 @@ export function PracticeStage({
     );
   }
 
-  if (stats.isRoundCompleted) {
-    const remainingCount = stats.total - stats.mastered;
-    const nextBatchCount = Math.min(MAX_ROUND_SIZE, remainingCount);
-    return (
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 flex flex-col justify-between min-h-[260px] sm:min-h-[320px]">
-        <div>
-          <div className="flex items-center gap-2.5 text-emerald-700 font-semibold text-sm">
-            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-            <span>Runda ukończona</span>
-          </div>
-          <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 text-balance">
-            Zaliczone {stats.roundMastered}/{stats.roundTotal} w tej rundzie
-          </h2>
-          <p className="mt-2 text-sm sm:text-base text-slate-600 max-w-lg">
-            Działania rozwiązane w czasie ≤ {fastSec} s nie wrócą już ponownie. W całym poziomie opanowałeś <strong className="font-semibold text-slate-900 tabular-nums">{stats.mastered}/{stats.total}</strong> działań (zostało {remainingCount}).
-          </p>
-        </div>
-
-        <div className="mt-8 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={onStartNextRound}
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <span>Następna runda ({nextBatchCount} zadań)</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={onResetLevel}
-            className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-slate-100 text-slate-800 text-sm font-semibold hover:bg-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <RotateCcw className="w-4 h-4" aria-hidden="true" />
-            <span>Wyzeruj poziom</span>
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   const equationText = question ? formatQuestion(question) : '';
   const isReviewQuestion = cardProgress?.status === 'review';
-  const hasRounds = levelId === 1 || levelId === 3;
+  const isInitialPause = isPaused && elapsedMs === 0;
 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 flex flex-col justify-between">
       {/* Top metadata row */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm text-slate-600">
-          {hasRounds ? (
-            <>
-              <span className="font-semibold text-slate-900 tabular-nums">
-                Runda: {stats.roundMastered}/{stats.roundTotal}
-              </span>
-              <span aria-hidden="true" className="text-slate-300">·</span>
-              <span className="tabular-nums">
-                Poziom: {stats.mastered}/{stats.total}
-              </span>
-              <span aria-hidden="true" className="text-slate-300">·</span>
-              <span className="tabular-nums">
-                Powtórki: <strong className="font-semibold text-slate-800">{stats.roundReview}</strong>
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="font-semibold text-slate-900 tabular-nums">
-                {stats.mastered}/{stats.total} zaliczonych
-              </span>
-              <span aria-hidden="true" className="text-slate-300">·</span>
-              <span className="tabular-nums">
-                W powtórkach: <strong className="font-semibold text-slate-800">{stats.review}</strong>
-              </span>
-            </>
-          )}
+          <span className="font-semibold text-slate-900 tabular-nums">
+            {stats.mastered}/{stats.total} zaliczonych
+          </span>
+          <span aria-hidden="true" className="text-slate-300">·</span>
+          <span className="tabular-nums">
+            W powtórkach: <strong className="font-semibold text-slate-800">{stats.review}</strong>
+          </span>
         </div>
 
         <button
@@ -262,15 +201,21 @@ export function PracticeStage({
       <div className="my-3 sm:my-8 lg:my-10 flex flex-col items-center justify-center min-h-[100px] sm:min-h-[150px]">
         {isPaused ? (
           <div className="text-center py-4">
-            <p className="text-lg font-semibold text-slate-900">Trening wstrzymany</p>
-            <p className="mt-1 text-sm text-slate-500">Stoper nie odlicza czasu podczas przerwy.</p>
+            <p className="text-lg font-semibold text-slate-900">
+              {isInitialPause ? 'Gotowy do startu' : 'Trening wstrzymany'}
+            </p>
+            <p className="mt-1 text-sm text-slate-500">
+              {isInitialPause
+                ? 'Czas zacznie się liczyć po kliknięciu przycisku Wznów.'
+                : 'Stoper nie odlicza czasu podczas przerwy.'}
+            </p>
             <button
               type="button"
               onClick={onTogglePause}
-              className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors cursor-pointer"
+              className="mt-4 inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors cursor-pointer"
             >
               <Play className="w-4 h-4" aria-hidden="true" />
-              <span>Wróć do liczenia</span>
+              <span>Wznów</span>
             </button>
           </div>
         ) : (
@@ -374,7 +319,9 @@ export function PracticeStage({
           </div>
         ) : (
           <p className="text-xs sm:text-sm text-slate-500 text-center">
-            Wpisz wynik — sprawdzenie następuje automatycznie.
+            {isPaused
+              ? 'Kliknij „Wznów”, aby wyświetlić działanie i uruchomić stoper.'
+              : 'Wpisz wynik — sprawdzenie następuje automatycznie.'}
           </p>
         )}
       </div>

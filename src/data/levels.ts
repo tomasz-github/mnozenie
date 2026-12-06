@@ -2,28 +2,56 @@ import { LevelDefinition, LevelId, ProblemOpRecord, QuestionItem } from '../type
 
 export const LEVELS: LevelDefinition[] = [
   {
-    id: 1,
-    shortTitle: 'Poziom 1',
-    title: 'Tabliczka do 100',
-    subtitle: 'maks. 24 w rundzie (bez 1 i 10)',
-    description: 'Mnożenia z zakresu 2–9 losowane po maksymalnie 24 na rundę (naprzemiennie w kolejnych włączeniach). Działania rozwiązane w ≤ 7 s nie wracają.',
+    id: '1A',
+    shortTitle: 'Poziom 1A',
+    title: 'Tabliczka do 100 (cz. 1)',
+    subtitle: '24 działania z zakresu 2–9',
+    description: 'Pierwsza część tabliczki mnożenia do 100 (24 działania bez 1 i 10). Rozwiązane w ≤ 7 s są od razu zaliczane.',
   },
   {
-    id: 2,
+    id: '1B',
+    shortTitle: 'Poziom 1B',
+    title: 'Tabliczka do 100 (cz. 2)',
+    subtitle: '24 działania z zakresu 2–9',
+    description: 'Druga część tabliczki mnożenia do 100 (24 kolejne działania bez 1 i 10).',
+  },
+  {
+    id: '1C',
+    shortTitle: 'Poziom 1C',
+    title: 'Tabliczka do 100 (cz. 3)',
+    subtitle: '16 działań z zakresu 2–9',
+    description: 'Trzecia, ostatnia część tabliczki mnożenia do 100 (pozostałych 16 działań bez 1 i 10).',
+  },
+  {
+    id: '2',
     shortTitle: 'Poziom 2',
     title: 'Trudne i zapamiętane',
     subtitle: '4×8, 6×7, 6×9, 7×8, 7×9, 8×9 (oba warianty)',
     description: 'Zestaw 12 działań: najpierw mnożenia sprawiające Ci trudność w tym profilu, a reszta z obu wariantów par 4×8, 6×7, 6×9, 7×8, 7×9 i 8×9.',
   },
   {
-    id: 3,
-    shortTitle: 'Poziom 3',
-    title: 'Dzielenie',
-    subtitle: 'maks. 24 w rundzie, np. 36 / 6',
-    description: 'Dzielenie z zakresu 2–9 losowane po maksymalnie 24 na rundę (naprzemiennie w kolejnych włączeniach). Działania rozwiązane w ≤ 7 s nie wracają.',
+    id: '3A',
+    shortTitle: 'Poziom 3A',
+    title: 'Dzielenie (cz. 1)',
+    subtitle: '24 działania, np. 36 / 6',
+    description: 'Pierwsza część dzielenia w zakresie tabliczki do 100 (24 działania bez 1 i 10).',
   },
   {
-    id: 4,
+    id: '3B',
+    shortTitle: 'Poziom 3B',
+    title: 'Dzielenie (cz. 2)',
+    subtitle: '24 działania z zakresu 2–9',
+    description: 'Druga część dzielenia w zakresie tabliczki do 100 (24 kolejne działania bez 1 i 10).',
+  },
+  {
+    id: '3C',
+    shortTitle: 'Poziom 3C',
+    title: 'Dzielenie (cz. 3)',
+    subtitle: '16 działań z zakresu 2–9',
+    description: 'Trzecia, ostatnia część dzielenia w zakresie tabliczki do 100 (pozostałych 16 działań bez 1 i 10).',
+  },
+  {
+    id: '4',
     shortTitle: 'Poziom 4',
     title: 'Mnożenie ×12 i 11×11',
     subtitle: 'X × 12 oraz 11×11, 11×12',
@@ -31,21 +59,43 @@ export const LEVELS: LevelDefinition[] = [
   },
 ];
 
-function buildLevel1Questions(): QuestionItem[] {
-  const items: QuestionItem[] = [];
+function deterministicShuffle<T>(items: T[], seed: number): T[] {
+  const arr = [...items];
+  let state = seed >>> 0;
+  const nextRand = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function buildAllMultiplicationPairs(): Array<[number, number]> {
+  const pairs: Array<[number, number]> = [];
   for (let a = 2; a <= 9; a++) {
     for (let b = 2; b <= 9; b++) {
-      items.push({
-        id: `l1-${a}x${b}`,
-        levelId: 1,
-        left: a,
-        right: b,
-        operator: 'mul',
-        answer: a * b,
-      });
+      pairs.push([a, b]);
     }
   }
-  return items;
+  return deterministicShuffle(pairs, 20261206);
+}
+
+const SHUFFLED_MUL_PAIRS = buildAllMultiplicationPairs();
+
+function buildLevel1Part(part: '1A' | '1B' | '1C', start: number, end: number): QuestionItem[] {
+  return SHUFFLED_MUL_PAIRS.slice(start, end).map(([a, b]) => ({
+    id: `l1-${a}x${b}`,
+    levelId: part,
+    left: a,
+    right: b,
+    operator: 'mul',
+    answer: a * b,
+  }));
 }
 
 export const DEFAULT_HARD_PAIRS: Array<[number, number]> = [
@@ -78,7 +128,7 @@ export function buildLevel2ForProfile(problemOps: Record<string, ProblemOpRecord
     usedKeys.add(key);
     items.push({
       id: `l2-${key}`,
-      levelId: 2,
+      levelId: '2',
       left: rec.left,
       right: rec.right,
       operator: 'mul',
@@ -94,7 +144,7 @@ export function buildLevel2ForProfile(problemOps: Record<string, ProblemOpRecord
     usedKeys.add(key);
     items.push({
       id: `l2-${key}`,
-      levelId: 2,
+      levelId: '2',
       left: a,
       right: b,
       operator: 'mul',
@@ -106,22 +156,30 @@ export function buildLevel2ForProfile(problemOps: Record<string, ProblemOpRecord
   return items;
 }
 
-function buildLevel3Questions(): QuestionItem[] {
-  const items: QuestionItem[] = [];
+function buildAllDivisionPairs(): Array<[number, number]> {
+  const pairs: Array<[number, number]> = [];
   for (let divisor = 2; divisor <= 9; divisor++) {
     for (let quotient = 2; quotient <= 9; quotient++) {
-      const dividend = divisor * quotient;
-      items.push({
-        id: `l3-${dividend}div${divisor}`,
-        levelId: 3,
-        left: dividend,
-        right: divisor,
-        operator: 'div',
-        answer: quotient,
-      });
+      pairs.push([divisor, quotient]);
     }
   }
-  return items;
+  return deterministicShuffle(pairs, 20261209);
+}
+
+const SHUFFLED_DIV_PAIRS = buildAllDivisionPairs();
+
+function buildLevel3Part(part: '3A' | '3B' | '3C', start: number, end: number): QuestionItem[] {
+  return SHUFFLED_DIV_PAIRS.slice(start, end).map(([divisor, quotient]) => {
+    const dividend = divisor * quotient;
+    return {
+      id: `l3-${dividend}div${divisor}`,
+      levelId: part,
+      left: dividend,
+      right: divisor,
+      operator: 'div',
+      answer: quotient,
+    };
+  });
 }
 
 function buildLevel4Questions(): QuestionItem[] {
@@ -141,7 +199,7 @@ function buildLevel4Questions(): QuestionItem[] {
 
   return pairs.map(([left, right]) => ({
     id: `l4-${left}x${right}`,
-    levelId: 4,
+    levelId: '4',
     left,
     right,
     operator: 'mul',
@@ -149,74 +207,24 @@ function buildLevel4Questions(): QuestionItem[] {
   }));
 }
 
-export const STATIC_LEVEL_QUESTIONS: Record<1 | 3 | 4, QuestionItem[]> = {
-  1: buildLevel1Questions(),
-  3: buildLevel3Questions(),
-  4: buildLevel4Questions(),
+export const STATIC_LEVEL_QUESTIONS: Record<Exclude<LevelId, '2'>, QuestionItem[]> = {
+  '1A': buildLevel1Part('1A', 0, 24),
+  '1B': buildLevel1Part('1B', 24, 48),
+  '1C': buildLevel1Part('1C', 48, 64),
+  '3A': buildLevel3Part('3A', 0, 24),
+  '3B': buildLevel3Part('3B', 24, 48),
+  '3C': buildLevel3Part('3C', 48, 64),
+  '4': buildLevel4Questions(),
 };
 
 export function getQuestionsForLevel(
   levelId: LevelId,
   problemOps: Record<string, ProblemOpRecord>
 ): QuestionItem[] {
-  if (levelId === 2) {
+  if (levelId === '2') {
     return buildLevel2ForProfile(problemOps);
   }
   return STATIC_LEVEL_QUESTIONS[levelId];
-}
-
-export const MAX_ROUND_SIZE = 24;
-
-function shuffleArray<T>(arr: T[]): T[] {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-function getQuestionParity(q: QuestionItem): number {
-  if (q.operator === 'div') {
-    return (q.right + q.answer) % 2;
-  }
-  return (q.left + q.right) % 2;
-}
-
-/**
- * Selects up to 24 unmastered questions for a round in Levels 1 & 3,
- * alternating parity between even and odd launches/rounds.
- * Operations already answered well (<=7s, status === 'mastered') are excluded.
- */
-export function buildRoundQuestionIds(
-  levelId: LevelId,
-  questions: QuestionItem[],
-  progressMap: Record<string, { status: string }>,
-  parity: 0 | 1
-): string[] {
-  if (levelId !== 1 && levelId !== 3) {
-    return questions.map((q) => q.id);
-  }
-
-  const unmastered = questions.filter((q) => progressMap[q.id]?.status !== 'mastered');
-  if (unmastered.length <= MAX_ROUND_SIZE) {
-    return shuffleArray(unmastered).map((q) => q.id);
-  }
-
-  // Always include existing review items first so missed/slow questions get reinforced
-  const reviewItems = shuffleArray(unmastered.filter((q) => progressMap[q.id]?.status === 'review'));
-  const newItems = unmastered.filter((q) => progressMap[q.id]?.status !== 'review');
-
-  const preferredParity = shuffleArray(newItems.filter((q) => getQuestionParity(q) === parity));
-  const otherParity = shuffleArray(newItems.filter((q) => getQuestionParity(q) !== parity));
-
-  const picked: QuestionItem[] = [];
-  for (const item of [...reviewItems, ...preferredParity, ...otherParity]) {
-    if (picked.length >= MAX_ROUND_SIZE) break;
-    picked.push(item);
-  }
-
-  return picked.map((q) => q.id);
 }
 
 export function formatQuestion(question: QuestionItem): string {
@@ -231,7 +239,7 @@ export interface LevelTimeLimits {
 }
 
 export function getLevelTimeLimits(levelId: LevelId): LevelTimeLimits {
-  if (levelId === 4) {
+  if (levelId === '4') {
     return {
       fastMs: 10000,
       slowMs: 20000,

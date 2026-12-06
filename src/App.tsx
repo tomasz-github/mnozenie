@@ -179,7 +179,7 @@ export default function App() {
                   id="level-select"
                   value={engine.activeLevel}
                   onChange={(e) => {
-                    engine.selectLevel(Number(e.target.value) as LevelId);
+                    engine.selectLevel(e.target.value as LevelId);
                     e.currentTarget.blur();
                   }}
                   className="w-full appearance-none bg-slate-50 border border-slate-200 hover:border-slate-300 rounded-lg pl-3 pr-9 py-2 text-sm font-semibold text-slate-900 focus:outline-2 focus:outline-offset-1 focus:outline-blue-600 cursor-pointer"
@@ -200,7 +200,7 @@ export default function App() {
               </div>
 
               <span className="hidden xl:inline text-xs text-slate-500 tabular-nums whitespace-nowrap shrink-0">
-                {activeLevelDef.id === 2 && engine.problemOpsCount > 0
+                {activeLevelDef.id === '2' && engine.problemOpsCount > 0
                   ? `${Math.min(engine.problemOpsCount, 12)} z trudności · `
                   : ''}
                 {activeSummary.mastered}/{activeSummary.total}
@@ -227,7 +227,6 @@ export default function App() {
                 stats={engine.stats}
                 onTogglePause={engine.toggleManualPause}
                 onDismissFeedback={engine.dismissFeedback}
-                onStartNextRound={engine.startNextRound}
                 onResetLevel={() => engine.resetLevel(engine.activeLevel)}
                 onSelectLevel={engine.selectLevel}
               />
@@ -279,7 +278,7 @@ export default function App() {
                 isFeedbackShown={engine.feedback !== null}
                 isWrongFeedback={engine.feedback !== null && !engine.feedback.isCorrect}
                 isPaused={engine.isManualPause}
-                isCompleted={engine.stats.isCompleted || engine.stats.isRoundCompleted}
+                isCompleted={engine.stats.isCompleted}
                 onDigit={engine.pressDigit}
                 onBackspace={engine.pressBackspace}
                 onDismissFeedback={engine.dismissFeedback}

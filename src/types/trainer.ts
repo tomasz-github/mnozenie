@@ -1,4 +1,6 @@
-export type LevelId = 1 | 2 | 3 | 4;
+export type LevelId = '1A' | '1B' | '1C' | '2' | '3A' | '3B' | '3C' | '4';
+
+export const LEVEL_IDS: LevelId[] = ['1A', '1B', '1C', '2', '3A', '3B', '3C', '4'];
 
 export type OperationType = 'mul' | 'div';
 

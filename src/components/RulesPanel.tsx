@@ -9,13 +9,13 @@ export function RulesPanel() {
           Jak działają czasy, powtórki i profile
         </h2>
         <p className="mt-2 text-sm sm:text-base text-slate-600 max-w-2xl">
-          Wynik sprawdzany jest automatycznie po wpisaniu odpowiedniej liczby cyfr. Progi czasowe zależą od wybranego poziomu.
+          Po wejściu na stronę trening startuje w trybie pauzy — czas jest liczony dopiero od kliknięcia przycisku <strong>Wznów</strong>. Wynik sprawdzany jest automatycznie po wpisaniu odpowiedniej liczby cyfr.
         </p>
 
-        {/* Poziomy 1–3 */}
+        {/* Poziomy 1A–1C, 2, 3A–3C */}
         <div className="mt-6">
           <h3 className="text-sm font-bold text-slate-900 mb-3">
-            Poziomy 1, 2 i 3
+            Poziomy 1A–1C, 2 oraz 3A–3C
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
@@ -24,7 +24,7 @@ export function RulesPanel() {
                 <span>Szybko (≤ 7 s)</span>
               </div>
               <p className="mt-2 text-sm text-slate-700">
-                Działanie jest od razu zaliczane i nie wraca już w tej sesji.
+                Działanie jest od razu zaliczane i nie wraca już w tym poziomie.
               </p>
             </div>
 
@@ -115,7 +115,7 @@ export function RulesPanel() {
             <span>Profile A–Z i zapamiętywanie w ciasteczkach</span>
           </div>
           <p className="text-sm text-slate-600 max-w-3xl">
-            Każdy profil (od A do Z) zapisuje osobno w ciasteczkach przeglądarki ostatnie wyniki, postępy na wszystkich poziomach oraz listę mnożeń, które sprawiły trudność (błędy, przekroczony czas lub wolniejsze odpowiedzi). Trudne mnożenia automatycznie trafiają do <strong>Poziomu 2</strong> wybranego profilu. W poziomach 1 i 3 runda ma maksymalnie <strong>24 zadania</strong> (naprzemiennie inne liczby przy parzystych i nieparzystych włączeniach), a działania zaliczone w ≤ 7 s już nie wracają. Przycisk <strong>Resetuj profil</strong> zeruje wszystkie dane i ciasteczka wybranego profilu, a <strong>Resetuj poziom</strong> czyści tylko bieżący poziom.
+            Każdy profil (od A do Z) zapisuje osobno w ciasteczkach przeglądarki ostatnie wyniki, postępy na wszystkich poziomach oraz listę mnożeń, które sprawiły trudność (błędy, przekroczony czas lub wolniejsze odpowiedzi). Trudne mnożenia automatycznie trafiają do <strong>Poziomu 2</strong> wybranego profilu. Cała tabliczka mnożenia i dzielenia podzielona jest na krótsze poziomy po 24 i 16 działań (<strong>1A, 1B, 1C</strong> oraz <strong>3A, 3B, 3C</strong>). Przycisk <strong>Resetuj profil</strong> zeruje wszystkie dane wybranego profilu, a <strong>Resetuj poziom</strong> czyści tylko bieżący poziom.
           </p>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { buildRoundQuestionIds, getLevelTimeLimits, getQuestionsForLevel } from '../data/levels';
+import { getLevelTimeLimits, getQuestionsForLevel } from '../data/levels';
 import {
   ALPHABET_PROFILES,
   AnswerLogEntry,
@@ -7,6 +7,7 @@ import {
   CardProgress,
   CardStatus,
   FeedbackState,
+  LEVEL_IDS,
   LevelId,
   ProblemOpRecord,
   ProfileId,
@@ -30,7 +31,6 @@ export interface TimeoutNotice {
 
 interface ProfileState {
   activeLevel: LevelId;
-  launchCount: number;
   problemOps: Record<string, ProblemOpRecord>;
   progressByLevel: Record<LevelId, Record<string, CardProgress>>;
   historyByLevel: Record<LevelId, AnswerLogEntry[]>;
@@ -60,11 +60,21 @@ type CompactHistoryTuple = [string, number | null, number, number, number, numbe
 
 interface CompactProfilePayload {
   v: 1;
-  l: LevelId;
-  c?: number; // launchCount for alternating even/odd round parity
+  l: LevelId | number;
   p: Record<string, CompactCardTuple>;
   m: CompactProblemTuple[];
   h: Record<string, CompactHistoryTuple[]>;
+}
+
+function normalizeLevelId(raw: unknown): LevelId {
+  if (raw === 1 || raw === '1') return '1A';
+  if (raw === 2 || raw === '2') return '2';
+  if (raw === 3 || raw === '3') return '3A';
+  if (raw === 4 || raw === '4') return '4';
+  if (typeof raw === 'string' && LEVEL_IDS.includes(raw as LevelId)) {
+    return raw as LevelId;
+  }
+  return '1A';
 }
 
 function createEmptyCard(questionId: string): CardProgress {
@@ -90,33 +100,49 @@ function createInitialProgressForQuestions(questions: QuestionItem[]): Record<st
   return map;
 }
 
-function createDefaultProfileState(launchCount = 1): ProfileState {
-  const problemOps: Record<string, ProblemOpRecord> = {};
+function createAllLevelProgress(
+  problemOps: Record<string, ProblemOpRecord>
+): Record<LevelId, Record<string, CardProgress>> {
+  const result = {} as Record<LevelId, Record<string, CardProgress>>;
+  for (const lvl of LEVEL_IDS) {
+    result[lvl] = createInitialProgressForQuestions(getQuestionsForLevel(lvl, problemOps));
+  }
+  return result;
+}
+
+function createEmptyHistoryByLevel(): Record<LevelId, AnswerLogEntry[]> {
   return {
-    activeLevel: 1,
-    launchCount,
-    problemOps,
-    progressByLevel: {
-      1: createInitialProgressForQuestions(getQuestionsForLevel(1, problemOps)),
-      2: createInitialProgressForQuestions(getQuestionsForLevel(2, problemOps)),
-      3: createInitialProgressForQuestions(getQuestionsForLevel(3, problemOps)),
-      4: createInitialProgressForQuestions(getQuestionsForLevel(4, problemOps)),
-    },
-    historyByLevel: {
-      1: [],
-      2: [],
-      3: [],
-      4: [],
-    },
+    '1A': [],
+    '1B': [],
+    '1C': [],
+    '2': [],
+    '3A': [],
+    '3B': [],
+    '3C': [],
+    '4': [],
   };
 }
 
-function parseQuestionFromId(qId: string, levelId: LevelId, problemOps: Record<string, ProblemOpRecord>): QuestionItem | null {
+function createDefaultProfileState(): ProfileState {
+  const problemOps: Record<string, ProblemOpRecord> = {};
+  return {
+    activeLevel: '1A',
+    problemOps,
+    progressByLevel: createAllLevelProgress(problemOps),
+    historyByLevel: createEmptyHistoryByLevel(),
+  };
+}
+
+function parseQuestionFromId(
+  qId: string,
+  levelId: LevelId,
+  problemOps: Record<string, ProblemOpRecord>
+): QuestionItem | null {
   const levelQuestions = getQuestionsForLevel(levelId, problemOps);
   const found = levelQuestions.find((q) => q.id === qId);
   if (found) return found;
 
-  if (levelId === 2 && qId.startsWith('l2-')) {
+  if (levelId === '2' && qId.startsWith('l2-')) {
     const [aStr, bStr] = qId.slice(3).split('x');
     const left = Number.parseInt(aStr, 10);
     const right = Number.parseInt(bStr, 10);
@@ -124,7 +150,7 @@ function parseQuestionFromId(qId: string, levelId: LevelId, problemOps: Record<s
       const key = `${left}x${right}`;
       return {
         id: qId,
-        levelId: 2,
+        levelId: '2',
         left,
         right,
         operator: 'mul',
@@ -138,7 +164,7 @@ function parseQuestionFromId(qId: string, levelId: LevelId, problemOps: Record<s
 
 function serializeProfileState(state: ProfileState): string {
   const compactCards: Record<string, CompactCardTuple> = {};
-  for (const lvl of [1, 2, 3, 4] as LevelId[]) {
+  for (const lvl of LEVEL_IDS) {
     for (const card of Object.values(state.progressByLevel[lvl])) {
       if (card.attempts === 0 && card.status === 'new') continue;
       compactCards[card.questionId] = [
@@ -160,10 +186,10 @@ function serializeProfileState(state: ProfileState): string {
     .map((rec) => [rec.left, rec.right, rec.score, rec.mistakes, rec.slowCount, rec.updatedAt]);
 
   const compactHistory: Record<string, CompactHistoryTuple[]> = {};
-  for (const lvl of [1, 2, 3, 4] as LevelId[]) {
+  for (const lvl of LEVEL_IDS) {
     const entries = state.historyByLevel[lvl].slice(0, 10);
     if (entries.length > 0) {
-      compactHistory[String(lvl)] = entries.map((e) => [
+      compactHistory[lvl] = entries.map((e) => [
         e.question.id,
         e.userAnswer,
         e.isCorrect ? 1 : 0,
@@ -177,7 +203,6 @@ function serializeProfileState(state: ProfileState): string {
   const payload: CompactProfilePayload = {
     v: 1,
     l: state.activeLevel,
-    c: state.launchCount,
     p: compactCards,
     m: compactProblems,
     h: compactHistory,
@@ -189,9 +214,9 @@ function serializeProfileState(state: ProfileState): string {
 function loadProfileState(profileId: ProfileId): ProfileState {
   try {
     const raw = readProfileCookiePayload(profileId);
-    if (!raw) return createDefaultProfileState(1);
+    if (!raw) return createDefaultProfileState();
     const parsed = JSON.parse(raw) as Partial<CompactProfilePayload>;
-    if (parsed.v !== 1) return createDefaultProfileState(1);
+    if (parsed.v !== 1) return createDefaultProfileState();
 
     const problemOps: Record<string, ProblemOpRecord> = {};
     if (Array.isArray(parsed.m)) {
@@ -212,15 +237,10 @@ function loadProfileState(profileId: ProfileId): ProfileState {
       }
     }
 
-    const progressByLevel: Record<LevelId, Record<string, CardProgress>> = {
-      1: createInitialProgressForQuestions(getQuestionsForLevel(1, problemOps)),
-      2: createInitialProgressForQuestions(getQuestionsForLevel(2, problemOps)),
-      3: createInitialProgressForQuestions(getQuestionsForLevel(3, problemOps)),
-      4: createInitialProgressForQuestions(getQuestionsForLevel(4, problemOps)),
-    };
+    const progressByLevel = createAllLevelProgress(problemOps);
 
     if (parsed.p && typeof parsed.p === 'object') {
-      for (const lvl of [1, 2, 3, 4] as LevelId[]) {
+      for (const lvl of LEVEL_IDS) {
         for (const qId of Object.keys(progressByLevel[lvl])) {
           const tuple = parsed.p[qId];
           if (!Array.isArray(tuple)) continue;
@@ -241,10 +261,10 @@ function loadProfileState(profileId: ProfileId): ProfileState {
       }
     }
 
-    const historyByLevel: Record<LevelId, AnswerLogEntry[]> = { 1: [], 2: [], 3: [], 4: [] };
+    const historyByLevel = createEmptyHistoryByLevel();
     if (parsed.h && typeof parsed.h === 'object') {
-      for (const lvl of [1, 2, 3, 4] as LevelId[]) {
-        const list = parsed.h[String(lvl)];
+      for (const lvl of LEVEL_IDS) {
+        const list = parsed.h[lvl];
         if (!Array.isArray(list)) continue;
         const reconstructed: AnswerLogEntry[] = [];
         for (const tuple of list) {
@@ -264,46 +284,46 @@ function loadProfileState(profileId: ProfileId): ProfileState {
         }
         historyByLevel[lvl] = reconstructed;
       }
+
+      // Migrate legacy level '1' / '3' history entries to matching sub-levels
+      const legacyMappings: Array<{ legacyKey: string; subLevels: LevelId[] }> = [
+        { legacyKey: '1', subLevels: ['1A', '1B', '1C'] },
+        { legacyKey: '3', subLevels: ['3A', '3B', '3C'] },
+      ];
+      for (const { legacyKey, subLevels } of legacyMappings) {
+        const legacyList = parsed.h[legacyKey];
+        if (!Array.isArray(legacyList)) continue;
+        for (const tuple of legacyList) {
+          const [qId, userAnswer, isCorrectFlag, timeMs, tierCode, ts] = tuple;
+          for (const sub of subLevels) {
+            const question = parseQuestionFromId(qId, sub, problemOps);
+            if (question) {
+              historyByLevel[sub].push({
+                id: `${ts}-${qId}`,
+                question,
+                userAnswer,
+                isCorrect: isCorrectFlag === 1,
+                timeMs,
+                tier: CODE_TO_TIER[tierCode] ?? 'wrong',
+                repeatsAfter: 0,
+                timestamp: ts,
+              });
+              break;
+            }
+          }
+        }
+      }
     }
 
-    // Increment launchCount on each load so even vs odd launches get alternating number sets
-    const nextLaunchCount = typeof parsed.c === 'number' && parsed.c >= 0 ? parsed.c + 1 : 1;
-
     return {
-      activeLevel: parsed.l && [1, 2, 3, 4].includes(parsed.l) ? parsed.l : 1,
-      launchCount: nextLaunchCount,
+      activeLevel: normalizeLevelId(parsed.l),
       problemOps,
       progressByLevel,
       historyByLevel,
     };
   } catch {
-    return createDefaultProfileState(1);
+    return createDefaultProfileState();
   }
-}
-
-function buildAllRoundIds(state: ProfileState): Record<LevelId, string[]> {
-  const parity = (state.launchCount % 2) as 0 | 1;
-  return {
-    1: buildRoundQuestionIds(1, getQuestionsForLevel(1, state.problemOps), state.progressByLevel[1], parity),
-    2: Object.keys(state.progressByLevel[2]),
-    3: buildRoundQuestionIds(3, getQuestionsForLevel(3, state.problemOps), state.progressByLevel[3], parity),
-    4: getQuestionsForLevel(4, state.problemOps).map((q) => q.id),
-  };
-}
-
-function resolveQuestionsByIds(
-  levelId: LevelId,
-  ids: string[],
-  problemOps: Record<string, ProblemOpRecord>
-): QuestionItem[] {
-  const all = getQuestionsForLevel(levelId, problemOps);
-  const byId = new Map(all.map((q) => [q.id, q]));
-  const result: QuestionItem[] = [];
-  for (const id of ids) {
-    const found = byId.get(id) ?? parseQuestionFromId(id, levelId, problemOps);
-    if (found) result.push(found);
-  }
-  return result;
 }
 
 function pickNextQuestion(
@@ -348,35 +368,29 @@ function computeSavedProfilesMap(): Record<ProfileId, boolean> {
 
 export function useTrainerEngine(isPausedForView: boolean) {
   const [activeProfile, setActiveProfile] = useState<ProfileId>(() => loadActiveProfileCookie());
-  const initialBundleRef = useRef<{ state: ProfileState; roundIds: Record<LevelId, string[]> } | null>(null);
-  if (!initialBundleRef.current) {
-    const loadedState = loadProfileState(loadActiveProfileCookie());
-    initialBundleRef.current = {
-      state: loadedState,
-      roundIds: buildAllRoundIds(loadedState),
-    };
+  const initialStateRef = useRef<ProfileState | null>(null);
+  if (!initialStateRef.current) {
+    initialStateRef.current = loadProfileState(loadActiveProfileCookie());
   }
 
-  const [state, setState] = useState<ProfileState>(initialBundleRef.current.state);
-  const [roundIdsByLevel, setRoundIdsByLevel] = useState<Record<LevelId, string[]>>(
-    initialBundleRef.current.roundIds
-  );
+  const [state, setState] = useState<ProfileState>(initialStateRef.current);
   const [savedProfilesMap, setSavedProfilesMap] = useState<Record<ProfileId, boolean>>(() =>
     computeSavedProfilesMap()
   );
   const [currentQuestion, setCurrentQuestion] = useState<QuestionItem | null>(() => {
-    const { state: s, roundIds } = initialBundleRef.current!;
-    const roundQuestions = resolveQuestionsByIds(s.activeLevel, roundIds[s.activeLevel], s.problemOps);
-    return pickNextQuestion(roundQuestions, s.progressByLevel[s.activeLevel]);
+    const s = initialStateRef.current!;
+    const levelQuestions = getQuestionsForLevel(s.activeLevel, s.problemOps);
+    return pickNextQuestion(levelQuestions, s.progressByLevel[s.activeLevel]);
   });
   const [inputValue, setInputValue] = useState<string>('');
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [timeoutNotice, setTimeoutNotice] = useState<TimeoutNotice | null>(null);
   const [elapsedMs, setElapsedMs] = useState<number>(0);
-  const [isManualPause, setIsManualPause] = useState<boolean>(false);
+  // Start in pause on initial page load so timer only starts when clicking "Wznów"
+  const [isManualPause, setIsManualPause] = useState<boolean>(true);
 
   const accumulatedMsRef = useRef<number>(0);
-  const segmentStartRef = useRef<number | null>(performance.now());
+  const segmentStartRef = useRef<number | null>(null);
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const timeoutNoticeTimerRef = useRef<number | null>(null);
   const timeoutHandledForQuestionRef = useRef<boolean>(false);
@@ -411,9 +425,9 @@ export function useTrainerEngine(isPausedForView: boolean) {
     setTimeoutNotice(null);
   }, []);
 
-  const startFreshTimer = useCallback(() => {
+  const resetTimerZero = useCallback(() => {
     accumulatedMsRef.current = 0;
-    segmentStartRef.current = performance.now();
+    segmentStartRef.current = null;
     timeoutHandledForQuestionRef.current = false;
     setElapsedMs(0);
   }, []);
@@ -423,26 +437,24 @@ export function useTrainerEngine(isPausedForView: boolean) {
       levelOverride?: LevelId,
       progressOverride?: Record<string, CardProgress>,
       problemOpsOverride?: Record<string, ProblemOpRecord>,
-      excludeId?: string,
-      roundIdsOverride?: string[]
+      excludeId?: string
     ) => {
       clearAutoAdvance();
       const targetLevel = levelOverride ?? state.activeLevel;
       const targetProgress = progressOverride ?? state.progressByLevel[targetLevel];
       const targetProblems = problemOpsOverride ?? state.problemOps;
-      const targetRoundIds = roundIdsOverride ?? roundIdsByLevel[targetLevel];
 
-      const roundQuestions = resolveQuestionsByIds(targetLevel, targetRoundIds, targetProblems);
-      const next = pickNextQuestion(roundQuestions, targetProgress, excludeId);
+      const levelQuestions = getQuestionsForLevel(targetLevel, targetProblems);
+      const next = pickNextQuestion(levelQuestions, targetProgress, excludeId);
       inputValueRef.current = '';
       feedbackLockRef.current = false;
       setCurrentQuestion(next);
       setInputValue('');
       setFeedback(null);
       setIsManualPause(false);
-      startFreshTimer();
+      resetTimerZero();
     },
-    [clearAutoAdvance, roundIdsByLevel, startFreshTimer, state.activeLevel, state.problemOps, state.progressByLevel]
+    [clearAutoAdvance, resetTimerZero, state.activeLevel, state.problemOps, state.progressByLevel]
   );
 
   const applyProblemUpdate = useCallback(
@@ -510,13 +522,13 @@ export function useTrainerEngine(isPausedForView: boolean) {
         }
       }
 
-      const updatedLevel2Questions = getQuestionsForLevel(2, nextProblemOps);
+      const updatedLevel2Questions = getQuestionsForLevel('2', nextProblemOps);
       const nextLevel2Progress: Record<string, CardProgress> = {};
       for (const q2 of updatedLevel2Questions) {
         nextLevel2Progress[q2.id] = prevLevel2Progress[q2.id] ?? createEmptyCard(q2.id);
       }
 
-      if (question.levelId !== 2 && (tier === 'wrong' || tier === 'timeout' || tier === 'slow' || tier === 'medium')) {
+      if (question.levelId !== '2' && (tier === 'wrong' || tier === 'timeout' || tier === 'slow' || tier === 'medium')) {
         const l2Id = `l2-${key}`;
         if (nextLevel2Progress[l2Id] && nextLevel2Progress[l2Id].status === 'mastered') {
           nextLevel2Progress[l2Id] = {
@@ -569,7 +581,7 @@ export function useTrainerEngine(isPausedForView: boolean) {
     const nowTs = Date.now();
     const { nextProblemOps, nextLevel2Progress } = applyProblemUpdate(
       state.problemOps,
-      activeLevel === 2 ? nextProgressMap : state.progressByLevel[2],
+      activeLevel === '2' ? nextProgressMap : state.progressByLevel['2'],
       currentQuestion,
       'timeout',
       nowTs
@@ -579,14 +591,10 @@ export function useTrainerEngine(isPausedForView: boolean) {
       ...state.progressByLevel,
       [activeLevel]: nextProgressMap,
     };
-    if (activeLevel !== 2) {
-      finalProgressByLevel[2] = nextLevel2Progress;
-      setRoundIdsByLevel((prev) => ({
-        ...prev,
-        2: Object.keys(nextLevel2Progress),
-      }));
+    if (activeLevel !== '2') {
+      finalProgressByLevel['2'] = nextLevel2Progress;
     } else {
-      finalProgressByLevel[2] = {
+      finalProgressByLevel['2'] = {
         ...nextLevel2Progress,
         [currentQuestion.id]: updatedCard,
       };
@@ -670,7 +678,7 @@ export function useTrainerEngine(isPausedForView: boolean) {
     return () => {
       cancelAnimationFrame(rafId);
     };
-  }, [activeTimeLimits.timeoutMs, handleTimeout, isTimerPaused]);
+  }, [activeTimeLimits.timeoutMs, currentQuestion?.id, handleTimeout, isTimerPaused]);
 
   const selectProfile = useCallback(
     (profileId: ProfileId) => {
@@ -679,27 +687,21 @@ export function useTrainerEngine(isPausedForView: boolean) {
       clearTimeoutNotice();
       saveActiveProfileCookie(profileId);
       const loaded = loadProfileState(profileId);
-      const newRounds = buildAllRoundIds(loaded);
       hasInteractedRef.current = hasSavedProfileCookie(profileId);
       setActiveProfile(profileId);
       setState(loaded);
-      setRoundIdsByLevel(newRounds);
 
-      const roundQuestions = resolveQuestionsByIds(
-        loaded.activeLevel,
-        newRounds[loaded.activeLevel],
-        loaded.problemOps
-      );
-      const next = pickNextQuestion(roundQuestions, loaded.progressByLevel[loaded.activeLevel]);
+      const levelQuestions = getQuestionsForLevel(loaded.activeLevel, loaded.problemOps);
+      const next = pickNextQuestion(levelQuestions, loaded.progressByLevel[loaded.activeLevel]);
       inputValueRef.current = '';
       feedbackLockRef.current = false;
       setCurrentQuestion(next);
       setInputValue('');
       setFeedback(null);
-      setIsManualPause(false);
-      startFreshTimer();
+      setIsManualPause(true);
+      resetTimerZero();
     },
-    [clearAutoAdvance, clearTimeoutNotice, startFreshTimer]
+    [clearAutoAdvance, clearTimeoutNotice, resetTimerZero]
   );
 
   const resetProfile = useCallback(
@@ -712,26 +714,20 @@ export function useTrainerEngine(isPausedForView: boolean) {
 
       if (profileId === activeProfile) {
         hasInteractedRef.current = false;
-        const fresh = createDefaultProfileState(1);
-        const freshRounds = buildAllRoundIds(fresh);
+        const fresh = createDefaultProfileState();
         setState(fresh);
-        setRoundIdsByLevel(freshRounds);
-        const roundQuestions = resolveQuestionsByIds(
-          fresh.activeLevel,
-          freshRounds[fresh.activeLevel],
-          fresh.problemOps
-        );
-        const next = pickNextQuestion(roundQuestions, fresh.progressByLevel[fresh.activeLevel]);
+        const levelQuestions = getQuestionsForLevel(fresh.activeLevel, fresh.problemOps);
+        const next = pickNextQuestion(levelQuestions, fresh.progressByLevel[fresh.activeLevel]);
         inputValueRef.current = '';
         feedbackLockRef.current = false;
         setCurrentQuestion(next);
         setInputValue('');
         setFeedback(null);
-        setIsManualPause(false);
-        startFreshTimer();
+        setIsManualPause(true);
+        resetTimerZero();
       }
     },
-    [activeProfile, clearAutoAdvance, clearTimeoutNotice, startFreshTimer]
+    [activeProfile, clearAutoAdvance, clearTimeoutNotice, resetTimerZero]
   );
 
   const selectLevel = useCallback(
@@ -741,80 +737,19 @@ export function useTrainerEngine(isPausedForView: boolean) {
       clearTimeoutNotice();
       hasInteractedRef.current = true;
 
-      let targetRoundIds = roundIdsByLevel[levelId];
-      let nextLaunchCount = state.launchCount;
+      setState((prev) => ({ ...prev, activeLevel: levelId }));
 
-      if (levelId === 2) {
-        targetRoundIds = Object.keys(state.progressByLevel[2]);
-        setRoundIdsByLevel((prev) => ({ ...prev, 2: targetRoundIds }));
-      } else if (levelId === 1 || levelId === 3) {
-        const allRoundDone =
-          targetRoundIds.length > 0 &&
-          targetRoundIds.every((id) => state.progressByLevel[levelId][id]?.status === 'mastered');
-        const allQuestions = getQuestionsForLevel(levelId, state.problemOps);
-        const hasRemaining = allQuestions.some(
-          (q) => state.progressByLevel[levelId][q.id]?.status !== 'mastered'
-        );
-        if (allRoundDone && hasRemaining) {
-          nextLaunchCount = state.launchCount + 1;
-          targetRoundIds = buildRoundQuestionIds(
-            levelId,
-            allQuestions,
-            state.progressByLevel[levelId],
-            (nextLaunchCount % 2) as 0 | 1
-          );
-          setRoundIdsByLevel((prev) => ({ ...prev, [levelId]: targetRoundIds }));
-        }
-      }
-
-      setState((prev) => ({ ...prev, activeLevel: levelId, launchCount: nextLaunchCount }));
-
-      const roundQuestions = resolveQuestionsByIds(levelId, targetRoundIds, state.problemOps);
-      const next = pickNextQuestion(roundQuestions, state.progressByLevel[levelId]);
+      const levelQuestions = getQuestionsForLevel(levelId, state.problemOps);
+      const next = pickNextQuestion(levelQuestions, state.progressByLevel[levelId]);
       inputValueRef.current = '';
       feedbackLockRef.current = false;
       setCurrentQuestion(next);
       setInputValue('');
       setFeedback(null);
-      setIsManualPause(false);
-      startFreshTimer();
+      resetTimerZero();
     },
-    [
-      clearAutoAdvance,
-      clearTimeoutNotice,
-      roundIdsByLevel,
-      startFreshTimer,
-      state.launchCount,
-      state.problemOps,
-      state.progressByLevel,
-    ]
+    [clearAutoAdvance, clearTimeoutNotice, resetTimerZero, state.problemOps, state.progressByLevel]
   );
-
-  const startNextRound = useCallback(() => {
-    unlockAudio();
-    clearAutoAdvance();
-    clearTimeoutNotice();
-    hasInteractedRef.current = true;
-
-    const lvl = state.activeLevel;
-    const nextLaunchCount = state.launchCount + 1;
-    const nextParity = (nextLaunchCount % 2) as 0 | 1;
-    const allLevelQuestions = getQuestionsForLevel(lvl, state.problemOps);
-    const nextRoundIds = buildRoundQuestionIds(lvl, allLevelQuestions, state.progressByLevel[lvl], nextParity);
-
-    setState((prev) => ({ ...prev, launchCount: nextLaunchCount }));
-    setRoundIdsByLevel((prev) => ({ ...prev, [lvl]: nextRoundIds }));
-
-    const roundQuestions = resolveQuestionsByIds(lvl, nextRoundIds, state.problemOps);
-    const next = pickNextQuestion(roundQuestions, state.progressByLevel[lvl]);
-    inputValueRef.current = '';
-    feedbackLockRef.current = false;
-    setCurrentQuestion(next);
-    setInputValue('');
-    setFeedback(null);
-    setIsManualPause(false);
-    startFreshTimer();
-  }, [clearAutoAdvance, clearTimeoutNotice, startFreshTimer, state.activeLevel, state.launchCount, state.problemOps, state.progressByLevel]);
 
   const resetLevel = useCallback(
     (levelId: LevelId) => {
@@ -824,13 +759,9 @@ export function useTrainerEngine(isPausedForView: boolean) {
       hasInteractedRef.current = true;
       const freshQuestions = getQuestionsForLevel(levelId, state.problemOps);
       const freshProgress = createInitialProgressForQuestions(freshQuestions);
-      const nextLaunchCount = state.launchCount + 1;
-      const parity = (nextLaunchCount % 2) as 0 | 1;
-      const freshRoundIds = buildRoundQuestionIds(levelId, freshQuestions, freshProgress, parity);
 
       setState((prev) => ({
         ...prev,
-        launchCount: nextLaunchCount,
         progressByLevel: {
           ...prev.progressByLevel,
           [levelId]: freshProgress,
@@ -840,24 +771,18 @@ export function useTrainerEngine(isPausedForView: boolean) {
           [levelId]: [],
         },
       }));
-      setRoundIdsByLevel((prev) => ({
-        ...prev,
-        [levelId]: freshRoundIds,
-      }));
 
       if (levelId === state.activeLevel) {
-        const roundQuestions = resolveQuestionsByIds(levelId, freshRoundIds, state.problemOps);
-        const next = pickNextQuestion(roundQuestions, freshProgress);
+        const next = pickNextQuestion(freshQuestions, freshProgress);
         inputValueRef.current = '';
         feedbackLockRef.current = false;
         setCurrentQuestion(next);
         setInputValue('');
         setFeedback(null);
-        setIsManualPause(false);
-        startFreshTimer();
+        resetTimerZero();
       }
     },
-    [clearAutoAdvance, clearTimeoutNotice, startFreshTimer, state.activeLevel, state.launchCount, state.problemOps]
+    [clearAutoAdvance, clearTimeoutNotice, resetTimerZero, state.activeLevel, state.problemOps]
   );
 
   const submitAnswer = useCallback(
@@ -968,7 +893,7 @@ export function useTrainerEngine(isPausedForView: boolean) {
       const nowTs = Date.now();
       const { nextProblemOps, nextLevel2Progress } = applyProblemUpdate(
         state.problemOps,
-        activeLevel === 2 ? nextProgressMap : state.progressByLevel[2],
+        activeLevel === '2' ? nextProgressMap : state.progressByLevel['2'],
         currentQuestion,
         tier,
         nowTs
@@ -978,14 +903,10 @@ export function useTrainerEngine(isPausedForView: boolean) {
         ...state.progressByLevel,
         [activeLevel]: nextProgressMap,
       };
-      if (activeLevel !== 2) {
-        finalProgressByLevel[2] = nextLevel2Progress;
-        setRoundIdsByLevel((prev) => ({
-          ...prev,
-          2: Object.keys(nextLevel2Progress),
-        }));
+      if (activeLevel !== '2') {
+        finalProgressByLevel['2'] = nextLevel2Progress;
       } else {
-        finalProgressByLevel[2] = nextProgressMap;
+        finalProgressByLevel['2'] = nextProgressMap;
       }
 
       const logEntry: AnswerLogEntry = {
@@ -1095,23 +1016,17 @@ export function useTrainerEngine(isPausedForView: boolean) {
 
   const activeProgressMap = state.progressByLevel[state.activeLevel];
 
-  // Full list of questions in the level (used by ProgressGrid)
   const activeQuestions = useMemo(() => {
-    if (state.activeLevel !== 2) {
+    if (state.activeLevel !== '2') {
       return getQuestionsForLevel(state.activeLevel, state.problemOps);
     }
     const deck: QuestionItem[] = [];
-    for (const qId of Object.keys(state.progressByLevel[2])) {
-      const q = parseQuestionFromId(qId, 2, state.problemOps);
+    for (const qId of Object.keys(state.progressByLevel['2'])) {
+      const q = parseQuestionFromId(qId, '2', state.problemOps);
       if (q) deck.push(q);
     }
-    return deck.length > 0 ? deck : getQuestionsForLevel(2, state.problemOps);
+    return deck.length > 0 ? deck : getQuestionsForLevel('2', state.problemOps);
   }, [state.activeLevel, state.problemOps, state.progressByLevel]);
-
-  // Questions in the current round (max 24 for Levels 1 & 3)
-  const roundQuestions = useMemo(() => {
-    return resolveQuestionsByIds(state.activeLevel, roundIdsByLevel[state.activeLevel], state.problemOps);
-  }, [roundIdsByLevel, state.activeLevel, state.problemOps]);
 
   const activeHistory = state.historyByLevel[state.activeLevel];
 
@@ -1126,37 +1041,27 @@ export function useTrainerEngine(isPausedForView: boolean) {
       0
     );
 
-    const roundCards = roundQuestions.map((q) => activeProgressMap[q.id] ?? createEmptyCard(q.id));
-    const roundTotal = roundCards.length;
-    const roundMastered = roundCards.filter((c) => c.status === 'mastered').length;
-    const roundReview = roundCards.filter((c) => c.status === 'review').length;
-
     const timedCards = levelCards.filter((c) => c.bestTimeMs !== null);
     const avgBestMs =
       timedCards.length > 0
         ? Math.round(timedCards.reduce((acc, c) => acc + (c.bestTimeMs ?? 0), 0) / timedCards.length)
         : null;
 
-    const isLevelCompleted = total > 0 && mastered === total;
-    const isRoundCompleted = !isLevelCompleted && roundTotal > 0 && roundMastered === roundTotal;
+    const isCompleted = total > 0 && mastered === total;
 
     return {
       total,
       mastered,
       review,
       fresh,
-      roundTotal,
-      roundMastered,
-      roundReview,
       totalRepeatsPending,
       avgBestMs,
-      isRoundCompleted,
-      isCompleted: isLevelCompleted,
+      isCompleted,
     };
-  }, [activeProgressMap, activeQuestions, roundQuestions]);
+  }, [activeProgressMap, activeQuestions]);
 
   const levelSummaries = useMemo(() => {
-    return ([1, 2, 3, 4] as LevelId[]).reduce(
+    return LEVEL_IDS.reduce(
       (acc, lvl) => {
         const cards = Object.values(state.progressByLevel[lvl]);
         acc[lvl] = {
@@ -1196,7 +1101,6 @@ export function useTrainerEngine(isPausedForView: boolean) {
     selectProfile,
     resetProfile,
     selectLevel,
-    startNextRound,
     resetLevel,
     pressDigit,
     pressBackspace,
